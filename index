@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>可编辑课程日历</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",Arial,sans-serif;
+  background:linear-gradient(135deg,#f7fbff,#fff7df);
+  color:#1f2937;
+  padding:22px;
+}
+.app{max-width:1180px;margin:0 auto}
+.panel,.calendar-box{
+  background:rgba(255,255,255,.92);
+  border:3px solid #1f2937;
+  border-radius:26px;
+  box-shadow:7px 7px 0 #1f2937;
+  padding:22px;
+  margin-bottom:22px;
+}
+h1{margin:0 0 8px;font-size:clamp(26px,5vw,42px)}
+.note{color:#6b7280;margin:0 0 18px}
+.editor-grid{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:12px;
+  margin-bottom:16px;
+}
+label{font-weight:800;font-size:14px}
+input{
+  width:100%;
+  margin-top:6px;
+  padding:11px 12px;
+  border:2px solid #1f2937;
+  border-radius:14px;
+  font-size:15px;
+  background:#fff;
+}
+.course-editor{
+  border:2px dashed #9ca3af;
+  border-radius:18px;
+  padding:14px;
+  margin:12px 0;
+  background:#f9fafb;
+}
+.course-row{
+  display:grid;
+  grid-template-columns:1.5fr 1fr 1fr auto;
+  gap:10px;
+  align-items:end;
+}
+button{
+  border:3px solid #1f2937;
+  border-radius:999px;
+  padding:11px 16px;
+  font-weight:900;
+  cursor:pointer;
+  background:#fff;
+  box-shadow:4px 4px 0 #1f2937;
+}
+button:hover{transform:translate(-1px,-1px)}
+.primary{background:#ffe15a}
+.danger{background:#fecaca}
+.tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.tab.active{background:#ffe15a}
+.course-title{font-size:28px;font-weight:950;margin-bottom:6px}
+.course-subtitle{color:#6b7280;margin-bottom:18px}
+.calendar-grid{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:13px;
+}
+.day-card{
+  min-height:145px;
+  border:3px solid #1f2937;
+  border-radius:22px;
+  padding:14px;
+  box-shadow:5px 5px 0 #1f2937;
+  background:#fff;
+  position:relative;
+  overflow:hidden;
+}
+.day-card:after{
+  content:"";
+  position:absolute;
+  width:86px;height:86px;
+  border-radius:50%;
+  right:-30px;bottom:-32px;
+  background:#60a5fa;
+  opacity:.35;
+}
+.date-row{display:flex;justify-content:space-between;gap:6px;margin-bottom:15px}
+.date{font-size:20px;font-weight:950}
+.weekday{
+  font-size:13px;font-weight:900;
+  border:2px solid #1f2937;
+  border-radius:999px;
+  padding:4px 8px;
+  background:#f3f4f6;
+  white-space:nowrap;
+}
+.status{
+  display:inline-block;
+  border:2px solid #1f2937;
+  border-radius:999px;
+  padding:5px 10px;
+  background:#ffe15a;
+  font-weight:950;
+  margin-bottom:10px;
+}
+.time{font-size:20px;font-weight:950;position:relative;z-index:1}
+.rest{
+  background:repeating-linear-gradient(-45deg,#f3f4f6,#f3f4f6 10px,#fff 10px,#fff 20px);
+  color:#6b7280;
+}
+.rest .status{background:#e5e7eb}
+.rest:after{background:#9ca3af}
+.small{font-size:13px;color:#6b7280;margin-top:10px}
+@media(max-width:900px){
+  .editor-grid,.course-row{grid-template-columns:1fr}
+  .calendar-grid{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:560px){
+  body{padding:14px}
+  .calendar-grid{grid-template-columns:1fr}
+  button{width:100%}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel">
+    <h1>可编辑课程日历</h1>
+    <p class="note">直接修改下面内容，点击“更新日历”即可。可新增、删除课程。</p>
+
+    <div class="editor-grid">
+      <label>开始日期
+        <input id="startDate" type="date" value="2026-07-14">
+      </label>
+      <label>结束日期
+        <input id="endDate" type="date" value="2026-07-26">
+      </label>
+      <label>休息日
+        <input id="restDate" type="date" value="2026-07-20">
+      </label>
+      <label>总标题
+        <input id="mainTitle" type="text" value="高途数学 · 龙柏二期课程日历">
+      </label>
+    </div>
+
+    <div id="courseEditors"></div>
+
+    <button class="primary" onclick="renderAll()">更新日历</button>
+    <button onclick="addCourse()">新增课程</button>
+    <button onclick="resetDefault()">恢复默认</button>
+    <div class="small">提示：这是本地 HTML 文件，适合临时编辑和展示；改完后可直接截图、打印或另存。</div>
+  </div>
+
+  <div class="calendar-box">
+    <div class="tabs" id="tabs"></div>
+    <div id="calendarArea"></div>
+  </div>
+</div>
+
+<script>
+const weekdays = ["周日","周一","周二","周三","周四","周五","周六"];
+
+let courses = [
+  {name:"【高途3年级数学】龙柏二期", time:"13:30-15:30", color:"#ff8fab"},
+  {name:"【高途4年级数学】龙柏二期", time:"15:45-17:45", color:"#60a5fa"},
+  {name:"【高途5年级数学】龙柏二期", time:"10:35-12:35", color:"#34d399"}
+];
+
+let activeIndex = 0;
+
+function renderEditors(){
+  const box = document.getElementById("courseEditors");
+  box.innerHTML = "";
+  courses.forEach((c, i)=>{
+    box.innerHTML += `
+      <div class="course-editor">
+        <div class="course-row">
+          <label>课程名称
+            <input type="text" value="${escapeHtml(c.name)}" oninput="courses[${i}].name=this.value">
+          </label>
+          <label>上课时间
+            <input type="text" value="${escapeHtml(c.time)}" oninput="courses[${i}].time=this.value">
+          </label>
+          <label>颜色
+            <input type="color" value="${c.color}" oninput="courses[${i}].color=this.value">
+          </label>
+          <button class="danger" onclick="removeCourse(${i})">删除</button>
+        </div>
+      </div>
+    `;
+  });
+}
+
+function addCourse(){
+  courses.push({name:"新课程", time:"00:00-00:00", color:"#fbbf24"});
+  activeIndex = courses.length - 1;
+  renderEditors();
+  renderAll();
+}
+
+function removeCourse(i){
+  if(courses.length <= 1){ alert("至少保留一个课程"); return; }
+  courses.splice(i,1);
+  activeIndex = Math.max(0, activeIndex - 1);
+  renderEditors();
+  renderAll();
+}
+
+function getDateList(start, end){
+  const arr = [];
+  const s = new Date(start + "T00:00:00");
+  const e = new Date(end + "T00:00:00");
+  for(let d = new Date(s); d <= e; d.setDate(d.getDate()+1)){
+    arr.push(new Date(d));
+  }
+  return arr;
+}
+
+function formatDate(d){
+  return `${d.getMonth()+1}月${d.getDate()}日`;
+}
+
+function ymd(d){
+  const m = String(d.getMonth()+1).padStart(2,"0");
+  const day = String(d.getDate()).padStart(2,"0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function switchCourse(i){
+  activeIndex = i;
+  renderCalendar();
+}
+
+function renderAll(){
+  document.title = document.getElementById("mainTitle").value || "可编辑课程日历";
+  renderEditors();
+  renderCalendar();
+}
+
+function renderCalendar(){
+  const start = document.getElementById("startDate").value;
+  const end = document.getElementById("endDate").value;
+  const rest = document.getElementById("restDate").value;
+  const title = document.getElementById("mainTitle").value || "课程日历";
+
+  if(!start || !end){ alert("请填写开始日期和结束日期"); return; }
+  if(new Date(start) > new Date(end)){ alert("开始日期不能晚于结束日期"); return; }
+
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = "";
+  courses.forEach((c,i)=>{
+    tabs.innerHTML += `<button class="tab ${i===activeIndex?'active':''}" onclick="switchCourse(${i})">${escapeHtml(c.name)}</button>`;
+  });
+
+  const c = courses[activeIndex];
+  const dates = getDateList(start,end);
+  let cards = "";
+
+  dates.forEach(d=>{
+    const isRest = ymd(d) === rest;
+    cards += `
+      <div class="day-card ${isRest ? 'rest' : ''}" style="${isRest ? '' : '--cardColor:'+c.color}">
+        <style>.day-card:not(.rest):after{background:var(--cardColor)}</style>
+        <div class="date-row">
+          <div class="date">${formatDate(d)}</div>
+          <div class="weekday">${weekdays[d.getDay()]}</div>
+        </div>
+        <div class="status">${isRest ? '休息' : '上课'}</div>
+        <div class="time">${isRest ? '无课程安排' : escapeHtml(c.time)}</div>
+      </div>
+    `;
+  });
+
+  document.getElementById("calendarArea").innerHTML = `
+    <div class="course-title">${escapeHtml(c.name)}</div>
+    <div class="course-subtitle">${escapeHtml(title)}｜${start} 至 ${end}${rest ? "｜休息日：" + rest : ""}</div>
+    <div class="calendar-grid">${cards}</div>
+  `;
+}
+
+function resetDefault(){
+  document.getElementById("startDate").value = "2026-07-14";
+  document.getElementById("endDate").value = "2026-07-26";
+  document.getElementById("restDate").value = "2026-07-20";
+  document.getElementById("mainTitle").value = "高途数学 · 龙柏二期课程日历";
+  courses = [
+    {name:"【高途3年级数学】龙柏二期", time:"13:30-15:30", color:"#ff8fab"},
+    {name:"【高途4年级数学】龙柏二期", time:"15:45-17:45", color:"#60a5fa"},
+    {name:"【高途5年级数学】龙柏二期", time:"10:35-12:35", color:"#34d399"}
+  ];
+  activeIndex = 0;
+  renderAll();
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, s => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+  }[s]));
+}
+
+renderAll();
+</script>
+</body>
+</html>
